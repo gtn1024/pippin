@@ -156,7 +156,7 @@ pub struct FrameStore {
 impl FrameStore {
     /// Publishes one host frame's pictures together, so the renderer never
     /// shows some tiles from one frame and some from the previous (tearing).
-    fn put_frame(&self, pics: impl IntoIterator<Item = (usize, Picture)>) -> bool {
+    pub fn put_frame(&self, pics: impl IntoIterator<Item = (usize, Picture)>) -> bool {
         let mut slots = self.slots.lock();
         for (tile, pic) in pics {
             if slots.len() <= tile {

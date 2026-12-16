@@ -109,6 +109,12 @@ unsafe extern "C" {
         result: *mut napi_value,
     ) -> napi_status;
     pub fn napi_get_undefined(env: napi_env, result: *mut napi_value) -> napi_status;
+    pub fn napi_get_arraybuffer_info(
+        env: napi_env,
+        arraybuffer: napi_value,
+        data: *mut *mut c_void,
+        byte_length: *mut usize,
+    ) -> napi_status;
 }
 
 // --- XComponent ---

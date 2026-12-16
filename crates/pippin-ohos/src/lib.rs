@@ -15,10 +15,10 @@ use crate::ohos_ffi::{
     NAPI_AUTO_LENGTH, NAPI_DEFAULT_METHOD, NAPI_MODULE_VERSION, NAPI_OK,
     OH_NATIVEXCOMPONENT_RESULT_SUCCESS, OH_NativeXComponent, OH_NativeXComponent_Callback,
     OH_NativeXComponent_GetXComponentSize, OH_NativeXComponent_RegisterCallback, napi_callback_info,
-    napi_create_string_utf8, napi_define_properties, napi_env, napi_get_boolean,
-    napi_get_cb_info, napi_get_named_property, napi_get_undefined, napi_get_value_bool,
-    napi_get_value_double, napi_get_value_int32, napi_get_value_string_utf8, napi_module,
-    napi_module_register, napi_property_descriptor, napi_unwrap, napi_value,
+    napi_create_string_utf8, napi_define_properties, napi_env, napi_get_arraybuffer_info,
+    napi_get_boolean, napi_get_cb_info, napi_get_named_property, napi_get_undefined,
+    napi_get_value_bool, napi_get_value_double, napi_get_value_int32, napi_get_value_string_utf8,
+    napi_module, napi_module_register, napi_property_descriptor, napi_unwrap, napi_value,
 };
 
 static mut XCOMPONENT_CB: OH_NativeXComponent_Callback = OH_NativeXComponent_Callback {
@@ -250,6 +250,32 @@ unsafe extern "C" fn js_self_test_decoder(env: napi_env, _info: napi_callback_in
     ret_string(env, &result)
 }
 
+unsafe extern "C" fn js_start_hevc_demo(env: napi_env, info: napi_callback_info) -> napi_value {
+    let Some([buf_val]) = (unsafe { get_args::<1>(env, info) }) else {
+        return ret_bool(env, false);
+    };
+    let mut data: *mut c_void = ptr::null_mut();
+    let mut len: usize = 0;
+    if unsafe { napi_get_arraybuffer_info(env, buf_val, &mut data, &mut len) } != NAPI_OK
+        || data.is_null()
+        || len == 0
+    {
+        return ret_bool(env, false);
+    }
+    let bytes = unsafe { std::slice::from_raw_parts(data.cast::<u8>(), len) }.to_vec();
+    ret_bool(env, state::app().start_hevc_demo(bytes))
+}
+
+unsafe extern "C" fn js_stop_hevc_demo(env: napi_env, _info: napi_callback_info) -> napi_value {
+    state::app().stop_hevc_demo();
+    undefined(env)
+}
+
+unsafe extern "C" fn js_get_demo_result(env: napi_env, _info: napi_callback_info) -> napi_value {
+    let result = state::app().get_demo_result();
+    ret_string(env, &result)
+}
+
 const fn prop(
     name: &'static CStr,
     method: unsafe extern "C" fn(napi_env, napi_callback_info) -> napi_value,
@@ -282,6 +308,9 @@ unsafe extern "C" fn init(env: napi_env, exports: napi_value) -> napi_value {
         prop(c"onBlur", js_on_blur),
         prop(c"getStatus", js_get_status),
         prop(c"selfTestDecoder", js_self_test_decoder),
+        prop(c"startHevcDemo", js_start_hevc_demo),
+        prop(c"stopHevcDemo", js_stop_hevc_demo),
+        prop(c"getDemoResult", js_get_demo_result),
     ];
     unsafe { napi_define_properties(env, exports, props.len(), props.as_ptr()) };
 

@@ -100,6 +100,7 @@ pub enum RenderCmd {
     Frame,
     Dimmed(bool),
     Clear,
+    Sync(Sender<()>),
 }
 
 struct Planes {
@@ -548,6 +549,7 @@ fn render_loop(rx: Receiver<RenderCmd>, shared: Arc<RenderShared>) {
 
     while let Ok(first) = rx.recv() {
         let mut need_redraw = false;
+        let mut sync_waiters: Vec<Sender<()>> = Vec::new();
         let mut handle = |cmd: RenderCmd| match cmd {
             RenderCmd::SurfaceCreated { window, width, height } => {
                 *shared.surface_size.lock() = (width, height);
@@ -609,6 +611,9 @@ fn render_loop(rx: Receiver<RenderCmd>, shared: Arc<RenderShared>) {
                     need_redraw = true;
                 }
             }
+            RenderCmd::Sync(tx) => {
+                sync_waiters.push(tx);
+            }
         };
 
         handle(first);
@@ -627,6 +632,9 @@ fn render_loop(rx: Receiver<RenderCmd>, shared: Arc<RenderShared>) {
                 r.render();
                 *shared.viewport.lock() = r.viewport().zip(r.image_size());
             }
+        }
+        for tx in sync_waiters {
+            let _ = tx.send(());
         }
     }
 }

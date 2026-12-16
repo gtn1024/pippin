@@ -9,13 +9,27 @@ const DOMAIN = 0x0001;
 const TAG = 'Pippin';
 
 export default class EntryAbility extends UIAbility {
-  onCreate(_want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+  onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
     hilog.info(DOMAIN, TAG, '%{public}s', 'EntryAbility onCreate');
+    this.captureAutoDemo(want);
     try {
       const def = display.getDefaultDisplaySync();
       AppStorage.setOrCreate('displayDensity', def.densityPixels || 2.0);
     } catch (e) {
       AppStorage.setOrCreate('displayDensity', 2.0);
+    }
+  }
+
+  onNewWant(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
+    this.captureAutoDemo(want);
+  }
+
+  private captureAutoDemo(want: Want): void {
+    if (want.parameters) {
+      const demoParam = want.parameters['demo'];
+      if (typeof demoParam === 'string' && (demoParam === '720p' || demoParam === '1440p')) {
+        AppStorage.setOrCreate('autoDemo', demoParam);
+      }
     }
   }
 

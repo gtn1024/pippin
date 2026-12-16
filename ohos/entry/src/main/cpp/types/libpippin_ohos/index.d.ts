@@ -28,3 +28,6 @@ export const onKey: (
 export const onBlur: () => void;
 export const getStatus: () => string;
 export const selfTestDecoder: () => string;
+export const startHevcDemo: (data: ArrayBuffer) => boolean;
+export const stopHevcDemo: () => void;
+export const getDemoResult: () => string;

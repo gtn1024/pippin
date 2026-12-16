@@ -489,48 +489,51 @@ impl Drop for Decoder {
     }
 }
 
+/// Splits an Annex B stream into access units (a new one starts at each
+/// slice with `first_slice_segment_in_pic_flag`, or a parameter set
+/// after slices).
+pub fn split_access_units(data: &[u8]) -> Vec<Vec<u8>> {
+    let mut starts = Vec::new();
+    let mut i = 0;
+    while i + 3 <= data.len() {
+        if data[i..i + 3] == [0, 0, 1] {
+            starts.push(i + 3);
+            i += 3;
+        } else {
+            i += 1;
+        }
+    }
+    let mut aus: Vec<Vec<u8>> = Vec::new();
+    let mut cur = Vec::new();
+    let mut cur_has_slice = false;
+    for (k, &s) in starts.iter().enumerate() {
+        let mut end = starts.get(k + 1).map_or(data.len(), |&n| n - 3);
+        while end > s && data[end - 1] == 0 {
+            end -= 1;
+        }
+        let nal = &data[s..end];
+        if nal.is_empty() {
+            continue;
+        }
+        let t = (nal[0] >> 1) & 0x3f;
+        let first_slice = t <= 31 && nal.len() > 2 && nal[2] & 0x80 != 0;
+        if cur_has_slice && (first_slice || (32..=40).contains(&t)) {
+            aus.push(std::mem::take(&mut cur));
+            cur_has_slice = false;
+        }
+        cur.extend_from_slice(&[0, 0, 0, 1]);
+        cur.extend_from_slice(nal);
+        cur_has_slice |= t <= 31;
+    }
+    if !cur.is_empty() {
+        aus.push(cur);
+    }
+    aus
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// Splits an Annex B stream into access units (a new one starts at each
-    /// slice with `first_slice_segment_in_pic_flag`, or a parameter set
-    /// after slices).
-    fn access_units(data: &[u8]) -> Vec<Vec<u8>> {
-        let mut starts = Vec::new();
-        let mut i = 0;
-        while i + 3 <= data.len() {
-            if data[i..i + 3] == [0, 0, 1] {
-                starts.push(i + 3);
-                i += 3;
-            } else {
-                i += 1;
-            }
-        }
-        let mut aus: Vec<Vec<u8>> = Vec::new();
-        let mut cur = Vec::new();
-        let mut cur_has_slice = false;
-        for (k, &s) in starts.iter().enumerate() {
-            let mut end = starts.get(k + 1).map_or(data.len(), |&n| n - 3);
-            while end > s && data[end - 1] == 0 {
-                end -= 1;
-            }
-            let nal = &data[s..end];
-            let t = (nal[0] >> 1) & 0x3f;
-            let first_slice = t <= 31 && nal.len() > 2 && nal[2] & 0x80 != 0;
-            if cur_has_slice && (first_slice || (32..=40).contains(&t)) {
-                aus.push(std::mem::take(&mut cur));
-                cur_has_slice = false;
-            }
-            cur.extend_from_slice(&[0, 0, 0, 1]);
-            cur.extend_from_slice(nal);
-            cur_has_slice |= t <= 31;
-        }
-        if !cur.is_empty() {
-            aus.push(cur);
-        }
-        aus
-    }
 
     /// Y, U and V of a picture, unpacked to one byte per sample, so every
     /// layout can be compared with software output.
@@ -579,7 +582,7 @@ mod tests {
             }
         };
         let (mut layout, mut dims, mut pics) = (None, Vec::new(), Vec::new());
-        for (i, au) in access_units(&data).iter().enumerate() {
+        for (i, au) in split_access_units(&data).iter().enumerate() {
             d.decode(au, i as i64, &mut |p: Picture| {
                 layout = Some(p.layout);
                 dims.push((p.width, p.height, p.chroma_width, p.chroma_height));
@@ -669,7 +672,7 @@ mod tests {
     #[ignore]
     fn bench_threads() {
         let path = std::env::var("PIPPIN_BENCH_HEVC").expect("PIPPIN_BENCH_HEVC");
-        let aus = access_units(&std::fs::read(path).unwrap());
+        let aus = split_access_units(&std::fs::read(path).unwrap());
         for threads in [1, 2, 3, 4, 5, 6, 8] {
             let opts = DecoderOptions { kind: DecoderKind::Software, threads, vaapi_device: None };
             let mut d = Decoder::new(&opts).unwrap();

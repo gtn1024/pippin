@@ -8,3 +8,4 @@
 /ohos/entry/build
 /ohos/entry/libs
 /ohos/local.properties
+/ohos/entry/src/main/resources/rawfile/*.hevc

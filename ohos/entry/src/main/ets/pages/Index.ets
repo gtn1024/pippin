@@ -22,6 +22,22 @@ interface StatusSnapshot {
   gpuBackend: string;
 }
 
+interface DemoResult {
+  status: string;
+  width?: number;
+  height?: number;
+  chromaWidth?: number;
+  chromaHeight?: number;
+  layout?: string;
+  frames?: number;
+  decodeFps1t?: number;
+  decodeFps2t?: number;
+  decodeFps4t?: number;
+  renderFps?: number;
+  gpuBackend?: string;
+  error?: string;
+}
+
 @Entry
 @Component
 struct Index {
@@ -52,6 +68,8 @@ struct Index {
   @State toolbarHovered: boolean = false;
   @State isFullscreen: boolean = false;
   @State decoderSelfTest: string = '';
+  @State demoMode: boolean = false;
+  @State demoText: string = '';
 
   private vpWidth: number = 1280;
   private vpHeight: number = 720;
@@ -70,6 +88,14 @@ struct Index {
     this.pollTimer = setInterval(() => {
       this.refreshStatus();
     }, 200);
+
+    const autoDemo = AppStorage.get<string>('autoDemo');
+    if (autoDemo === '720p' || autoDemo === '1440p') {
+      AppStorage.delete('autoDemo');
+      setTimeout(() => {
+        this.runDemo(autoDemo);
+      }, 500);
+    }
   }
 
   aboutToDisappear(): void {
@@ -135,6 +161,46 @@ struct Index {
     } catch (e) {
       hilog.warn(DOMAIN, TAG, 'Failed to parse status: %{public}s', JSON.stringify(e));
     }
+    if (this.demoMode) {
+      try {
+        const rawDemo = pippin.getDemoResult();
+        if (rawDemo.length > 0) {
+          const d = JSON.parse(rawDemo) as DemoResult;
+          if (d.status === 'running') {
+            this.demoText = 'Decoding & rendering HEVC 4:4:4…';
+          } else if (d.status === 'done') {
+            this.demoText = `${d.width}×${d.height} (${d.layout} ${d.chromaWidth}×${d.chromaHeight}) · ${d.frames}f · 1T:${d.decodeFps1t} 2T:${d.decodeFps2t} 4T:${d.decodeFps4t} · Render:${d.renderFps}fps · ${d.gpuBackend}`;
+          } else if (d.status === 'error') {
+            this.demoText = `Demo error: ${d.error ?? 'unknown'}`;
+          }
+        }
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'Failed to parse demo result: %{public}s', JSON.stringify(e));
+      }
+    }
+  }
+
+  private async runDemo(variant: string): Promise<void> {
+    this.demoMode = true;
+    this.demoText = `Loading demo_444_${variant}.hevc…`;
+    try {
+      const ctx = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      const bytes = await ctx.resourceManager.getRawFileContent(`demo_444_${variant}.hevc`);
+      const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      const started = pippin.startHevcDemo(buf);
+      if (!started) {
+        this.demoText = 'Failed to start HEVC demo';
+      }
+    } catch (e) {
+      this.demoText = `Demo load failed: ${JSON.stringify(e)}`;
+      hilog.error(DOMAIN, TAG, 'runDemo failed: %{public}s', JSON.stringify(e));
+    }
+  }
+
+  private stopDemo(): void {
+    pippin.stopHevcDemo();
+    this.demoMode = false;
+    this.demoText = '';
   }
 
   private focusSurface(): void {
@@ -402,6 +468,24 @@ struct Index {
         .fontColor('#FFFFFF')
         .borderRadius(8)
         .onClick(() => { this.startConnect(); })
+
+      Row({ space: 10 }) {
+        Button('Demo 720p 4:4:4')
+          .layoutWeight(1)
+          .height(32)
+          .fontSize(12)
+          .backgroundColor('#1E2634')
+          .fontColor('#B8C2D0')
+          .onClick(() => { this.runDemo('720p'); })
+        Button('Demo 1440p 4:4:4')
+          .layoutWeight(1)
+          .height(32)
+          .fontSize(12)
+          .backgroundColor('#1E2634')
+          .fontColor('#B8C2D0')
+          .onClick(() => { this.runDemo('1440p'); })
+      }
+      .width('100%')
     }
     .width(440)
     .padding(24)
@@ -516,7 +600,24 @@ struct Index {
           pippin.onBlur();
         })
 
-      if (this.status.state === 'idle' || this.status.state === 'error') {
+      if (this.demoMode) {
+        Row({ space: 10 }) {
+          Text(this.demoText)
+            .fontSize(12)
+            .fontColor('#E5ECF6')
+          Button('Back')
+            .height(26)
+            .fontSize(12)
+            .backgroundColor('#5B252C')
+            .fontColor('#FFD9DC')
+            .onClick(() => { this.stopDemo(); })
+        }
+        .padding({ left: 12, right: 12, top: 6, bottom: 6 })
+        .margin({ top: 8 })
+        .backgroundColor('#CC141923')
+        .borderRadius(10)
+        .border({ width: 1, color: '#333E52' })
+      } else if (this.status.state === 'idle' || this.status.state === 'error') {
         Column() {
           this.ConnectDialog()
         }

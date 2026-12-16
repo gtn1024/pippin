@@ -17,9 +17,10 @@ use pippin_core::proto::messages::{
 use pippin_core::rtp::assembler::HoldMode;
 use pippin_core::rtp::rtcp::Recovery;
 use pippin_core::session::{
-    AfterLoss, Config, ConnectionStep, Event, EventSink, Fps, OperatingPoint, Session, SharedOp,
+    AfterLoss, Config, ConnectionStep, Event, EventSink, Fps, FrameStore, OperatingPoint, Session,
+    SharedOp,
 };
-use pippin_core::video::decoder::{Decoder, DecoderKind, DecoderOptions};
+use pippin_core::video::decoder::{Decoder, DecoderKind, DecoderOptions, split_access_units};
 
 use crate::keymap::KeyTracker;
 use crate::render::{RenderCmd, RenderShared, spawn_render_thread};
@@ -127,6 +128,8 @@ pub struct AppState {
     render_shared: Arc<RenderShared>,
     inner: Mutex<SessionSlot>,
     next_gen: AtomicU64,
+    demo_result: Mutex<String>,
+    demo_abort: Mutex<Arc<AtomicBool>>,
 }
 
 pub fn app() -> &'static Arc<AppState> {
@@ -139,6 +142,8 @@ pub fn app() -> &'static Arc<AppState> {
             render_shared,
             inner: Mutex::new(SessionSlot::default()),
             next_gen: AtomicU64::new(1),
+            demo_result: Mutex::new(String::new()),
+            demo_abort: Mutex::new(Arc::new(AtomicBool::new(false))),
         });
         let weak = Arc::downgrade(&state);
         thread::Builder::new()
@@ -609,6 +614,161 @@ impl AppState {
             render_scale,
             json_str(&gpu_backend),
         )
+    }
+
+    pub fn get_demo_result(&self) -> String {
+        self.demo_result.lock().clone()
+    }
+
+    pub fn stop_hevc_demo(&self) {
+        self.demo_abort.lock().store(true, Ordering::Release);
+        *self.demo_result.lock() = String::new();
+        let _ = self.render_tx.send(RenderCmd::SetFrames(None));
+        let _ = self.render_tx.send(RenderCmd::Clear);
+    }
+
+    pub fn start_hevc_demo(self: &Arc<Self>, bytes: Vec<u8>) -> bool {
+        if bytes.is_empty() {
+            return false;
+        }
+        self.disconnect();
+        let abort = {
+            let mut prev = self.demo_abort.lock();
+            prev.store(true, Ordering::Release);
+            let next = Arc::new(AtomicBool::new(false));
+            *prev = next.clone();
+            next
+        };
+        *self.demo_result.lock() = "{\"status\":\"running\"}".into();
+
+        let app = self.clone();
+        thread::Builder::new()
+            .name("ohos-demo".into())
+            .spawn(move || {
+                let aus = split_access_units(&bytes);
+                if aus.is_empty() {
+                    let err = "{\"status\":\"error\",\"error\":\"No HEVC access units found\"}";
+                    tracing::error!("{err}");
+                    *app.demo_result.lock() = err.into();
+                    return;
+                }
+
+                let bench_threads = |threads: u32| -> Result<(usize, f64), String> {
+                    let opts = DecoderOptions {
+                        kind: DecoderKind::Software,
+                        threads,
+                        vaapi_device: None,
+                    };
+                    let mut dec = Decoder::new(&opts).map_err(|e| format!("{e:#}"))?;
+                    let mut pics = 0usize;
+                    let start = Instant::now();
+                    for (i, au) in aus.iter().enumerate() {
+                        if abort.load(Ordering::Acquire) {
+                            return Err("aborted".into());
+                        }
+                        dec.decode(au, i as i64, &mut |_| {
+                            pics += 1;
+                        });
+                    }
+                    let secs = start.elapsed().as_secs_f64().max(1e-6);
+                    Ok((pics, pics as f64 / secs))
+                };
+
+                let (fps_1t, fps_2t, fps_4t) = match (bench_threads(1), bench_threads(2), bench_threads(4)) {
+                    (Ok((_, f1)), Ok((_, f2)), Ok((_, f4))) => (f1, f2, f4),
+                    (Err(e), _, _) | (_, Err(e), _) | (_, _, Err(e)) => {
+                        if e != "aborted" {
+                            let msg = format!("{{\"status\":\"error\",\"error\":{}}}", json_str(&e));
+                            tracing::error!("HEVC 4:4:4 demo failed: {e}");
+                            *app.demo_result.lock() = msg;
+                        }
+                        return;
+                    }
+                };
+
+                // Wait briefly for the XComponent surface / wgpu renderer if just launched.
+                let wait_until = Instant::now() + Duration::from_secs(3);
+                while app.render_shared.gpu_backend.lock().is_empty() && Instant::now() < wait_until {
+                    if abort.load(Ordering::Acquire) {
+                        return;
+                    }
+                    thread::sleep(Duration::from_millis(20));
+                }
+
+                // End-to-end decode + wgpu YUV444 upload + present pass.
+                let opts = DecoderOptions {
+                    kind: DecoderKind::Software,
+                    threads: 4,
+                    vaapi_device: None,
+                };
+                let mut dec = match Decoder::new(&opts) {
+                    Ok(d) => d,
+                    Err(e) => {
+                        let msg = format!("{{\"status\":\"error\",\"error\":{}}}", json_str(&format!("{e:#}")));
+                        *app.demo_result.lock() = msg;
+                        return;
+                    }
+                };
+
+                let store = Arc::new(FrameStore::default());
+                let _ = app.render_tx.send(RenderCmd::SetFrames(Some(store.clone())));
+
+                let mut width = 0u32;
+                let mut height = 0u32;
+                let mut chroma_width = 0u32;
+                let mut chroma_height = 0u32;
+                let mut layout_name = "unknown";
+                let mut rendered_frames = 0usize;
+                let render_start = Instant::now();
+
+                for (i, au) in aus.iter().enumerate() {
+                    if abort.load(Ordering::Acquire) {
+                        return;
+                    }
+                    dec.decode(au, i as i64, &mut |pic| {
+                        if width == 0 {
+                            width = pic.width;
+                            height = pic.height;
+                            chroma_width = pic.chroma_width;
+                            chroma_height = pic.chroma_height;
+                            layout_name = match pic.layout {
+                                pippin_core::video::decoder::Layout::Planar => "Planar",
+                                pippin_core::video::decoder::Layout::SemiPlanar => "SemiPlanar",
+                                pippin_core::video::decoder::Layout::Vuyx => "Vuyx",
+                            };
+                            let _ = app.render_tx.send(RenderCmd::Canvas { width, height });
+                        }
+                        store.put_frame([(0, pic)]);
+                        let _ = app.render_tx.send(RenderCmd::Frame);
+                        let (tx, rx) = crossbeam_channel::bounded(1);
+                        let _ = app.render_tx.send(RenderCmd::Sync(tx));
+                        let _ = rx.recv();
+                        rendered_frames += 1;
+                    });
+                }
+
+                let render_secs = render_start.elapsed().as_secs_f64().max(1e-6);
+                let render_fps = rendered_frames as f64 / render_secs;
+                let gpu_backend = app.render_shared.gpu_backend.lock().clone();
+                let json = format!(
+                    "{{\"status\":\"done\",\"width\":{},\"height\":{},\"chromaWidth\":{},\"chromaHeight\":{},\"layout\":\"{}\",\"frames\":{},\"decodeFps1t\":{:.1},\"decodeFps2t\":{:.1},\"decodeFps4t\":{:.1},\"renderFps\":{:.1},\"gpuBackend\":{},\"error\":\"\"}}",
+                    width,
+                    height,
+                    chroma_width,
+                    chroma_height,
+                    layout_name,
+                    rendered_frames,
+                    fps_1t,
+                    fps_2t,
+                    fps_4t,
+                    render_fps,
+                    json_str(&gpu_backend),
+                );
+                tracing::info!("HEVC 4:4:4 demo result: {json}");
+                *app.demo_result.lock() = json;
+            })
+            .expect("spawn hevc demo thread");
+        true
     }
 }
 

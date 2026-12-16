@@ -1,2 +1,10 @@
 /target
 /reference
+/third_party
+/ohos/.hvigor
+/ohos/oh_modules
+/ohos/entry/oh_modules
+/ohos/build
+/ohos/entry/build
+/ohos/entry/libs
+/ohos/local.properties

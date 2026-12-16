@@ -1,0 +1,41 @@
+[package]
+name = "pippin-core"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.95"
+license = "AGPL-3.0-or-later"
+description = "Core protocol, media, and decoding library for pippin"
+
+[features]
+default = []
+clap = ["dep:clap"]
+
+[dependencies]
+aes = "0.8"
+anyhow = "1.0.104"
+cbc = "0.1"
+cipher = "0.4"
+clap = { version = "4.6.7", features = ["derive", "env"], optional = true }
+crossbeam-channel = "0.5.17"
+ctr = "0.9"
+flate2 = "1.1.10"
+hmac = "0.12"
+libc = "0.2.190"
+libloading = "0.8.9"
+num-bigint = "0.4"
+num-traits = "0.2.19"
+parking_lot = "0.12.5"
+pbkdf2 = "0.12"
+plist = "1.10.1"
+rand = "0.8"
+rsa = "0.9"
+sha1 = "0.10"
+sha2 = "0.10"
+socket2 = { version = "0.6.5", features = ["all"] }
+thiserror = "2.0.21"
+tracing = "0.1.44"
+uuid = { version = "1.28.0", features = ["v4"] }
+
+[build-dependencies]
+bindgen = "0.73.2"
+pkg-config = "0.3.34"

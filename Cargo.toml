@@ -10,33 +10,22 @@ readme = "README.md"
 keywords = ["vnc", "screen-sharing", "remote-desktop", "macos", "hevc"]
 categories = ["network-programming", "multimedia::video"]
 
+[workspace]
+members = [".", "crates/pippin-core", "crates/pippin-ohos"]
+default-members = [".", "crates/pippin-core"]
+resolver = "2"
+
 [dependencies]
-aes = "0.8"
+pippin-core = { path = "crates/pippin-core", features = ["clap"] }
 anyhow = "1.0.104"
 arboard = { version = "3.6.1", features = ["wayland-data-control"] }
 image = { version = "0.25", default-features = false, features = ["png", "tiff"] }
 bytemuck = { version = "1.25.2", features = ["derive"] }
-cbc = "0.1"
-cipher = "0.4"
 clap = { version = "4.6.7", features = ["derive", "env"] }
 crossbeam-channel = "0.5.17"
-ctr = "0.9"
-flate2 = "1.1.10"
-hmac = "0.12"
-libc = "0.2.190"
-num-bigint = "0.4"
-num-traits = "0.2.19"
 parking_lot = "0.12.5"
-pbkdf2 = "0.12"
-plist = "1.10.1"
 pollster = "1.0.1"
-rand = "0.8"
 rpassword = "7.5.4"
-rsa = "0.9"
-sha1 = "0.10"
-sha2 = "0.10"
-socket2 = { version = "0.6.5", features = ["all"] }
-thiserror = "2.0.21"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 uuid = { version = "1.28.0", features = ["v4"] }
@@ -48,12 +37,7 @@ wgpu = "30.0.1"
 winit = "0.30"
 x11-dl = "2.21"
 cpal = "0.15.3"
-libloading = "0.8.9"
 keyring = { version = "3", features = ["async-secret-service", "async-io", "crypto-rust"] }
 egui = "0.36"
 egui-wgpu = { version = "0.36", default-features = false }
 egui-winit = { version = "0.36", default-features = false, features = ["clipboard", "wayland", "x11"] }
-
-[build-dependencies]
-bindgen = "0.73.2"
-pkg-config = "0.3.34"

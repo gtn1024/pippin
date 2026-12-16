@@ -99,7 +99,8 @@ impl Picture {
 }
 
 /// Which decoder to use.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum DecoderKind {
     /// CUDA, then VAAPI, then software.
     #[default]
@@ -125,6 +126,11 @@ pub struct DecoderOptions {
 impl DecoderOptions {
     /// Backends to try, in order. Software is always last.
     pub fn candidates(&self) -> &'static [Backend] {
+        #[cfg(target_env = "ohos")]
+        {
+            return &[Backend::Software];
+        }
+        #[cfg(not(target_env = "ohos"))]
         match self.kind {
             DecoderKind::Auto => &[Backend::Cuda, Backend::Vaapi, Backend::Software],
             DecoderKind::Cuda => &[Backend::Cuda, Backend::Software],

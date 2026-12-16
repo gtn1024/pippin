@@ -80,14 +80,15 @@ pub fn empty_sender_report(sender: u32) -> Vec<u8> {
 ///   until an IRAP after a loss, so such an answer would not show up as a
 ///   faster recovery yet.
 /// * Whether the compound costs more than a single request (e.g. two IDRs).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum Recovery {
     /// AVPF FIR and the legacy RFC 2032 FIR.
     Fir,
     /// Picture Loss Indication only.
     Pli,
     /// AVPF FIR + PLI + legacy FIR, as the reference sends.
-    #[value(name = "fir+pli")]
+    #[cfg_attr(feature = "clap", value(name = "fir+pli"))]
     FirPli,
 }
 

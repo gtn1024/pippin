@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "pippin screen sharing viewer"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "pippin remote desktop viewer"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "pippin"
+    }
+  ]
+}

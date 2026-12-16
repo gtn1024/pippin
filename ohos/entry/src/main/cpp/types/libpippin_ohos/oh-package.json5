@@ -1,0 +1,6 @@
+{
+  "name": "libpippin_ohos.so",
+  "types": "./index.d.ts",
+  "version": "0.2.0",
+  "description": "Native NAPI bindings for pippin-ohos"
+}

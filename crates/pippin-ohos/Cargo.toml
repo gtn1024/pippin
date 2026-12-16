@@ -1,0 +1,23 @@
+[package]
+name = "pippin-ohos"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.95"
+license = "AGPL-3.0-or-later"
+description = "HarmonyOS PC native NAPI/XComponent client for pippin"
+
+[lib]
+name = "pippin_ohos"
+crate-type = ["cdylib"]
+
+[dependencies]
+pippin-core = { path = "../pippin-core" }
+anyhow = "1.0.104"
+crossbeam-channel = "0.5.17"
+libc = "0.2.190"
+parking_lot = "0.12.5"
+pollster = "1.0.1"
+raw-window-handle = "0.6"
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
+wgpu = { version = "30.0.1", default-features = false, features = ["vulkan", "gles", "wgsl"] }

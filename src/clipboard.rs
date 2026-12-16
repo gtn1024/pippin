@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use crossbeam_channel::{Receiver, RecvTimeoutError};
 
-use crate::proto::clipboard::{Content, send_png, send_text};
-use crate::session::{Control, Shared};
+use pippin_core::proto::clipboard::{Content, send_png, send_text};
+use pippin_core::session::{Control, Shared};
 
 const POLL: Duration = Duration::from_millis(500);
 /// Larger texts are not mirrored to the host.

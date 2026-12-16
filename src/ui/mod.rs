@@ -22,8 +22,9 @@ use winit::platform::modifier_supplement::KeyEventExtModifierSupplement;
 use winit::platform::run_on_demand::EventLoopExtRunOnDemand;
 use winit::window::{Fullscreen, CursorIcon, CustomCursor, Window, WindowAttributes, WindowId};
 
-use crate::proto::messages::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SCROLL_DOWN, BTN_SCROLL_UP, DisplayRequest};
-use crate::session::{Config, ConnectionStep, CursorShape, Event, EventSink, Session};
+use pippin_core::Startup;
+use pippin_core::proto::messages::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, BTN_SCROLL_DOWN, BTN_SCROLL_UP, DisplayRequest};
+use pippin_core::session::{Config, ConnectionStep, CursorShape, Event, EventSink, Session};
 use capture::{Capture, Captured};
 use reconnect::{OnEnd, Reconnector};
 use render::Renderer;
@@ -357,7 +358,7 @@ impl App {
         // Process-wide, so events left queued by a previous viewer run on
         // the shared event loop can't match a new session.
         if self.generation != 0 {
-            self.cfg.startup = crate::Startup::begin();
+            self.cfg.startup = Startup::begin();
         }
         self.progress = Some(ConnectionStep::Connecting);
         w.request_redraw();

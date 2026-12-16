@@ -56,7 +56,8 @@ pub struct AccessUnit {
 }
 
 /// Whether access units with missing packets are held for retransmissions.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum HoldMode {
     /// Hold, but stop after 20 holds in a row are given up with none filled
     /// (AUTO_GIVE_UP_HOLDS), and resume once a NACKed packet turns up.

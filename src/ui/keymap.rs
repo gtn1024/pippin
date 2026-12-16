@@ -4,120 +4,11 @@
 //! AZERTY/Dvorak etc. type what the user sees. On the Mac, Super is Command
 //! and Meta (which the Alt key sends) is Option.
 
+pub use pippin_core::keymap::{
+    LocalModifier, MacModifier, ModifierMap, Remap, Side, XK_CONTROL_L, XK_CONTROL_R, XK_META_L, XK_META_R,
+    XK_SHIFT_L, XK_SHIFT_R, XK_SUPER_L, XK_SUPER_R, char_keysym,
+};
 use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
-
-/// What a local modifier key does on the Mac.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum MacModifier {
-    Control,
-    Command,
-    Option,
-    /// Not sent at all.
-    None,
-}
-
-/// One `--map` entry, e.g. `alt=cmd` or `right-alt=none`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Remap {
-    key: LocalModifier,
-    /// `None` for both sides.
-    side: Option<Side>,
-    to: MacModifier,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LocalModifier {
-    Ctrl,
-    Super,
-    Alt,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Side {
-    Left,
-    Right,
-}
-
-impl std::str::FromStr for Remap {
-    type Err = String;
-
-    fn from_str(s: &str) -> Result<Self, String> {
-        let (from, to) = s.split_once('=').ok_or("expected KEY=MODIFIER, e.g. alt=cmd")?;
-        let (from, to) = (from.trim().to_lowercase(), to.trim().to_lowercase());
-        let (side, key) = match from.split_once('-') {
-            Some(("left", k)) => (Some(Side::Left), k),
-            Some(("right", k)) => (Some(Side::Right), k),
-            _ => (None, from.as_str()),
-        };
-        let key = match key {
-            "ctrl" => LocalModifier::Ctrl,
-            "super" => LocalModifier::Super,
-            "alt" => LocalModifier::Alt,
-            _ => return Err(format!("unknown key `{from}`: use ctrl, super or alt, optionally with left- or right-")),
-        };
-        let to = match to.as_str() {
-            "ctrl" => MacModifier::Control,
-            "cmd" => MacModifier::Command,
-            "option" => MacModifier::Option,
-            "none" => MacModifier::None,
-            _ => return Err(format!("unknown Mac modifier `{to}`: use ctrl, cmd, option or none")),
-        };
-        Ok(Self { key, side, to })
-    }
-}
-
-/// What each local modifier key does on the Mac.
-#[derive(Clone, Debug, Default)]
-pub struct ModifierMap {
-    remaps: Vec<Remap>,
-}
-
-impl ModifierMap {
-    /// `remaps` take precedence over `swap_ctrl_cmd`.
-    pub fn new(swap_ctrl_cmd: bool, remaps: &[Remap]) -> Self {
-        let mut all = Vec::new();
-        if swap_ctrl_cmd {
-            all.push(Remap { key: LocalModifier::Ctrl, side: None, to: MacModifier::Command });
-            all.push(Remap { key: LocalModifier::Super, side: None, to: MacModifier::Control });
-        }
-        all.extend_from_slice(remaps);
-        Self { remaps: all }
-    }
-
-    /// An entry for one side beats one for both; otherwise the last wins.
-    fn get(&self, key: LocalModifier, side: Side) -> MacModifier {
-        let find = |s| self.remaps.iter().rev().find(|r| r.key == key && r.side == s);
-        find(Some(side)).or_else(|| find(None)).map_or(
-            match key {
-                LocalModifier::Ctrl => MacModifier::Control,
-                LocalModifier::Super => MacModifier::Command,
-                LocalModifier::Alt => MacModifier::Option,
-            },
-            |r| r.to,
-        )
-    }
-}
-
-pub const XK_SHIFT_L: u32 = 0xffe1;
-pub const XK_SHIFT_R: u32 = 0xffe2;
-pub const XK_CONTROL_L: u32 = 0xffe3;
-pub const XK_CONTROL_R: u32 = 0xffe4;
-/// `Meta_L`/`Meta_R`: the host maps these to Option, not `Alt_L`/`Alt_R`,
-/// which it also maps to Command.
-pub const XK_META_L: u32 = 0xffe7;
-pub const XK_META_R: u32 = 0xffe8;
-pub const XK_SUPER_L: u32 = 0xffeb;
-pub const XK_SUPER_R: u32 = 0xffec;
-
-/// Keysym for a typed character: Latin-1 maps directly, everything else
-/// uses the Unicode keysym range.
-pub fn char_keysym(c: char) -> u32 {
-    let cp = c as u32;
-    match cp {
-        0x20..=0x7e | 0xa0..=0xff => cp,
-        _ => 0x0100_0000 | cp,
-    }
-}
 
 fn named_keysym(k: NamedKey) -> Option<u32> {
     use NamedKey::*;
@@ -177,18 +68,6 @@ fn local_modifier(code: KeyCode) -> Option<(LocalModifier, Side)> {
     })
 }
 
-fn mac_keysym(to: MacModifier, side: Side) -> Option<u32> {
-    Some(match (to, side) {
-        (MacModifier::Control, Side::Left) => XK_CONTROL_L,
-        (MacModifier::Control, Side::Right) => XK_CONTROL_R,
-        (MacModifier::Command, Side::Left) => XK_SUPER_L,
-        (MacModifier::Command, Side::Right) => XK_SUPER_R,
-        (MacModifier::Option, Side::Left) => XK_META_L,
-        (MacModifier::Option, Side::Right) => XK_META_R,
-        (MacModifier::None, _) => return None,
-    })
-}
-
 /// Keypad keys, sent as their main-keyboard equivalents so they work the
 /// same regardless of NumLock handling on either side.
 fn keypad_keysym(code: KeyCode) -> Option<u32> {
@@ -204,7 +83,7 @@ fn keypad_keysym(code: KeyCode) -> Option<u32> {
 pub fn keysym(physical: PhysicalKey, logical: &Key, map: &ModifierMap) -> Option<u32> {
     if let PhysicalKey::Code(code) = physical {
         if let Some((key, side)) = local_modifier(code) {
-            return mac_keysym(map.get(key, side), side);
+            return map.map_modifier(key, side);
         }
         match code {
             KeyCode::ShiftLeft => return Some(XK_SHIFT_L),
@@ -264,13 +143,6 @@ mod tests {
         let m = map(true, "super=option");
         assert_eq!(sent(&m, KeyCode::ControlLeft, NamedKey::Control), Some(XK_SUPER_L));
         assert_eq!(sent(&m, KeyCode::SuperLeft, NamedKey::Super), Some(XK_META_L));
-    }
-
-    #[test]
-    fn rejects_bad_remaps() {
-        for bad in ["", "alt", "alt=", "hyper=cmd", "middle-alt=cmd", "alt=shift"] {
-            assert!(bad.parse::<Remap>().is_err(), "{bad:?} should be rejected");
-        }
     }
 
     #[test]

@@ -1,0 +1,11 @@
+{
+  "name": "entry",
+  "version": "0.2.0",
+  "description": "pippin HarmonyOS PC entry module",
+  "main": "",
+  "author": "",
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "libpippin_ohos.so": "file:./src/main/cpp/types/libpippin_ohos"
+  }
+}

@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
 
 use super::{AfterLoss, Event, Shared};
-use crate::audio::Player;
+use crate::audio::AudioSink;
 use crate::proto::offers::{MediaOffer, SRTP_BLOB_LEN};
 use crate::rtp::assembler::{AccessUnit, Assembler, HoldStats, POLL_EVERY, TileMap};
 use crate::rtp::srtp::{SrtcpReceiver, SrtcpSender, SrtpReceiver, SrtpSender};
@@ -461,7 +461,7 @@ pub(super) fn ctrl_rx(
     shared: Arc<Shared>,
     sock: UdpSocket,
     key: [u8; SRTP_BLOB_LEN],
-    audio: Option<(Player, [u8; SRTP_BLOB_LEN])>,
+    audio: Option<(Arc<dyn AudioSink>, [u8; SRTP_BLOB_LEN])>,
 ) {
     let srtcp = SrtcpReceiver::new(&key);
     let mut audio = audio.and_then(|(player, key)| match AudioRx::new(player, &key) {
@@ -504,13 +504,13 @@ const MAX_CONCEAL: u16 = 3;
 struct AudioRx {
     srtp: SrtpReceiver,
     decoder: crate::audio::aac::Decoder,
-    player: Player,
+    player: Arc<dyn AudioSink>,
     last_seq: Option<u16>,
     failures: u64,
 }
 
 impl AudioRx {
-    fn new(player: Player, key: &[u8; SRTP_BLOB_LEN]) -> anyhow::Result<Self> {
+    fn new(player: Arc<dyn AudioSink>, key: &[u8; SRTP_BLOB_LEN]) -> anyhow::Result<Self> {
         let decoder = crate::audio::aac::Decoder::new()?;
         Ok(Self { srtp: SrtpReceiver::new(key), decoder, player, last_seq: None, failures: 0 })
     }

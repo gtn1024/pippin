@@ -1,17 +1,40 @@
 //! Generates FFI bindings for the small slice of FFmpeg (libavcodec /
 //! libavutil) the video decoder uses. Bindings are produced against the
-//! installed headers so struct layouts always match the linked libraries.
+//! installed headers (via pkg-config) or a cross-compiled prefix pointed to by
+//! `PIPPIN_FFMPEG_DIR`.
 
 use std::env;
 use std::path::PathBuf;
 
+const DEFAULT_OHOS_NDK: &str =
+    "/Applications/DevEco-Studio.app/Contents/sdk/default/openharmony/native";
+
 fn main() {
+    println!("cargo:rerun-if-env-changed=PIPPIN_FFMPEG_DIR");
+    println!("cargo:rerun-if-env-changed=OHOS_NDK_HOME");
+
     let mut include_paths = Vec::new();
-    for lib in ["libavcodec", "libavutil"] {
-        let found = pkg_config::Config::new()
-            .probe(lib)
-            .unwrap_or_else(|e| panic!("pkg-config could not find {lib}: {e}"));
-        include_paths.extend(found.include_paths);
+    if let Some(ffmpeg_dir) = env::var_os("PIPPIN_FFMPEG_DIR") {
+        let prefix = PathBuf::from(ffmpeg_dir);
+        let inc = prefix.join("include");
+        let lib = prefix.join("lib");
+        if !inc.is_dir() || !lib.is_dir() {
+            panic!(
+                "PIPPIN_FFMPEG_DIR={} must contain include/ and lib/",
+                prefix.display()
+            );
+        }
+        include_paths.push(inc);
+        println!("cargo:rustc-link-search=native={}", lib.display());
+        println!("cargo:rustc-link-lib=static=avcodec");
+        println!("cargo:rustc-link-lib=static=avutil");
+    } else {
+        for lib in ["libavcodec", "libavutil"] {
+            let found = pkg_config::Config::new()
+                .probe(lib)
+                .unwrap_or_else(|e| panic!("pkg-config could not find {lib}: {e}"));
+            include_paths.extend(found.include_paths);
+        }
     }
 
     let mut builder = bindgen::Builder::default()
@@ -52,6 +75,15 @@ fn main() {
         .constified_enum_module("AVCodecID")
         .layout_tests(false)
         .generate_comments(false);
+
+    if env::var("CARGO_CFG_TARGET_ENV").as_deref() == Ok("ohos") {
+        let ndk = env::var("OHOS_NDK_HOME").unwrap_or_else(|_| DEFAULT_OHOS_NDK.to_string());
+        let sysroot = PathBuf::from(&ndk).join("sysroot");
+        builder = builder
+            .clang_arg("--target=aarch64-linux-ohos")
+            .clang_arg(format!("--sysroot={}", sysroot.display()));
+    }
+
     for p in &include_paths {
         builder = builder.clang_arg(format!("-I{}", p.display()));
     }

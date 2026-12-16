@@ -55,6 +55,7 @@ const DETACH_AFTER: Duration = Duration::from_millis(250);
 
 /// How long sent control data may go unacknowledged before the connection
 /// counts as dead.
+#[cfg(any(target_os = "linux", target_os = "android", target_os = "fuchsia"))]
 const CONTROL_ACK_TIMEOUT: Duration = Duration::from_secs(25);
 
 /// Connection settings.
@@ -89,10 +90,14 @@ pub struct Config {
     /// Debug FIFO to read operating-point commands from.
     pub control_fifo: Option<PathBuf>,
     /// Plays the Mac's sound; `None` asks the host not to send any.
-    pub audio: Option<crate::audio::Player>,
+    pub audio: Option<Arc<dyn crate::audio::AudioSink>>,
+    /// Mirrors clipboard contents between the host and local OS; `None` disables clipboard sharing.
+    pub clipboard: Option<ClipboardHook>,
 }
 
 pub type AuthHook = Arc<dyn Fn(bool) + Send + Sync>;
+pub type ClipboardHook =
+    Arc<dyn Fn(Arc<Shared>, Arc<Control>, Receiver<crate::proto::clipboard::Content>) + Send + Sync>;
 
 /// A cursor shape from the host. `rgba` is `None` when the host referenced
 /// a cache entry we never received; the UI then shows its default cursor.
@@ -336,6 +341,10 @@ impl Session {
 
     pub fn frames(&self) -> &FrameStore {
         &self.shared.frames
+    }
+
+    pub fn frames_arc(&self) -> Arc<FrameStore> {
+        self.shared.frames.clone()
     }
 
     pub fn decoder(&self) -> &'static str {
@@ -586,6 +595,7 @@ fn run(cfg: Config, display: DisplayRequest, shared: Arc<Shared>, threads: &Mute
     // We write to the host every tick (cursor poll), so a host that went to
     // sleep or a vanished network shows up as unacknowledged data; give up
     // after this long instead of the kernel's ~15 minutes of retransmits.
+    #[cfg(any(target_os = "linux", target_os = "android", target_os = "fuchsia"))]
     let _ = socket2::SockRef::from(&neg.stream).set_tcp_user_timeout(Some(CONTROL_ACK_TIMEOUT));
     let mut reader = neg.stream.try_clone()?;
     reader.set_read_timeout(None)?;
@@ -634,9 +644,16 @@ fn run(cfg: Config, display: DisplayRequest, shared: Arc<Shared>, threads: &Mute
         let offer = neg.offer.clone();
         spawn(threads, "feedback", move || media::feedback(shared, sockets, offer, fb_rx, dec_tx));
     }
-    {
-        let (shared, control) = (shared.clone(), control.clone());
-        spawn(threads, "clipboard", move || crate::clipboard::run(shared, control, clip_rx));
+    if let Some(clipboard_hook) = cfg.clipboard.clone() {
+        {
+            let (shared, control) = (shared.clone(), control.clone());
+            spawn(threads, "clipboard", move || clipboard_hook(shared, control, clip_rx));
+        }
+        // Subscribe to pasteboard changes and prime with the current contents.
+        control.send(&crate::proto::clipboard::enable_auto_pasteboard());
+        control.send(&crate::proto::clipboard::request_pasteboard());
+    } else {
+        drop(clip_rx);
     }
     if let Some(path) = cfg.control_fifo.clone() {
         let (shared, fb) = (shared.clone(), fb_tx.clone());
@@ -647,9 +664,6 @@ fn run(cfg: Config, display: DisplayRequest, shared: Arc<Shared>, threads: &Mute
         spawn(threads, "stats-json", move || metrics::writer(shared, path));
     }
 
-    // Subscribe to pasteboard changes and prime with the current contents.
-    control.send(&crate::proto::clipboard::enable_auto_pasteboard());
-    control.send(&crate::proto::clipboard::request_pasteboard());
     shared.sink.emit(Event::Connected);
     {
         let (shared, host, answered, resumed) = (shared.clone(), cfg.host, neg.canvas.is_some(), cfg.resumed);
@@ -680,7 +694,7 @@ fn video_watchdog(shared: Arc<Shared>, host: Ipv4Addr, answered: bool, resumed: 
 }
 
 impl Shared {
-    pub(crate) fn is_stopped(&self) -> bool {
+    pub fn is_stopped(&self) -> bool {
         self.stopped()
     }
 }

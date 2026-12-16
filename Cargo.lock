@@ -2739,40 +2739,21 @@ dependencies = [
 name = "pippin"
 version = "0.2.0"
 dependencies = [
- "aes",
  "anyhow",
  "arboard",
- "bindgen 0.73.2",
  "bytemuck",
- "cbc",
- "cipher",
  "clap",
  "cpal",
  "crossbeam-channel",
- "ctr",
  "egui",
  "egui-wgpu",
  "egui-winit",
- "flate2",
- "hmac",
  "image",
  "keyring",
- "libc",
- "libloading",
- "num-bigint",
- "num-traits",
  "parking_lot",
- "pbkdf2",
- "pkg-config",
- "plist",
+ "pippin-core",
  "pollster",
- "rand",
  "rpassword",
- "rsa",
- "sha1",
- "sha2",
- "socket2",
- "thiserror 2.0.21",
  "tracing",
  "tracing-subscriber",
  "uuid",
@@ -2783,6 +2764,54 @@ dependencies = [
  "winit",
  "wl-clipboard-rs",
  "x11-dl",
+]
+
+[[package]]
+name = "pippin-core"
+version = "0.2.0"
+dependencies = [
+ "aes",
+ "anyhow",
+ "bindgen 0.73.2",
+ "cbc",
+ "cipher",
+ "clap",
+ "crossbeam-channel",
+ "ctr",
+ "flate2",
+ "hmac",
+ "libc",
+ "libloading",
+ "num-bigint",
+ "num-traits",
+ "parking_lot",
+ "pbkdf2",
+ "pkg-config",
+ "plist",
+ "rand",
+ "rsa",
+ "sha1",
+ "sha2",
+ "socket2",
+ "thiserror 2.0.21",
+ "tracing",
+ "uuid",
+]
+
+[[package]]
+name = "pippin-ohos"
+version = "0.2.0"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "libc",
+ "parking_lot",
+ "pippin-core",
+ "pollster",
+ "raw-window-handle",
+ "tracing",
+ "tracing-subscriber",
+ "wgpu",
 ]
 
 [[package]]

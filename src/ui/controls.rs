@@ -10,7 +10,7 @@ use std::f32::consts::{FRAC_PI_2, TAU};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use crate::session::ConnectionStep;
+use pippin_core::session::ConnectionStep;
 use egui::{Align2, Color32, Id, Painter, Pos2, Rect, Response, Sense, Stroke, Ui, pos2, vec2};
 use winit::event::WindowEvent;
 use winit::keyboard::{KeyCode, ModifiersState};

@@ -34,11 +34,12 @@ use crate::rtp::assembler::HoldMode;
 use crate::rtp::rtcp::Recovery;
 
 /// Offered frame rate.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum Fps {
-    #[value(name = "60")]
+    #[cfg_attr(feature = "clap", value(name = "60"))]
     Sixty,
-    #[value(name = "30")]
+    #[cfg_attr(feature = "clap", value(name = "30"))]
     Thirty,
 }
 
@@ -52,7 +53,8 @@ impl Fps {
 }
 
 /// What the decoder does between a loss and the next keyframe.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum AfterLoss {
     /// Drop every picture until the next keyframe: the picture freezes.
     Idr,

@@ -7,7 +7,8 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use winit::window::Window;
 
-use crate::video::decoder::{Layout, Picture, PlaneRef};
+use pippin_core::Startup;
+use pippin_core::video::decoder::{Layout, Picture, PlaneRef};
 use super::controls::{Actions, Controls, View};
 
 const SHADER: &str = r#"
@@ -117,7 +118,7 @@ impl StartupCoverage {
 }
 
 pub struct Renderer {
-    startup: Option<(crate::Startup, StartupCoverage)>,
+    startup: Option<(Startup, StartupCoverage)>,
     pub controls: Controls,
     surface: wgpu::Surface<'static>,
     device: wgpu::Device,
@@ -265,7 +266,7 @@ impl Renderer {
         })
     }
 
-    pub fn begin_startup(&mut self, startup: crate::Startup) {
+    pub fn begin_startup(&mut self, startup: Startup) {
         self.startup = Some((startup, StartupCoverage::default()));
     }
 

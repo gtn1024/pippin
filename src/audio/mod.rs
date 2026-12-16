@@ -6,7 +6,7 @@
 //! after a few seconds of silence, since the host keeps sending silent
 //! packets whenever nothing is playing.
 
-pub mod aac;
+pub use pippin_core::audio::aac;
 
 use std::collections::VecDeque;
 use std::sync::Arc;
@@ -129,6 +129,16 @@ impl Player {
         let mut j = self.inner.jitter.lock();
         j.queue.clear();
         j.primed = false;
+    }
+}
+
+impl pippin_core::audio::AudioSink for Player {
+    fn push(&self, pcm: &[i16]) {
+        Player::push(self, pcm);
+    }
+
+    fn flush(&self) {
+        Player::flush(self);
     }
 }
 

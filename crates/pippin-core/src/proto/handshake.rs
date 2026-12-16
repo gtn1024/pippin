@@ -23,7 +23,8 @@ const DEGENERATE_RETRIES: u32 = 16;
 
 /// What to do when someone other than the authenticating user owns the
 /// host's console.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[cfg_attr(feature = "clap", derive(clap::ValueEnum))]
 pub enum SessionMode {
     /// Ask the console user to share their session.
     Share,

@@ -8,22 +8,16 @@
 mod audio;
 mod clipboard;
 mod credentials;
-mod errors;
-#[cfg(test)]
-mod interop_tests;
-mod proto;
 mod remember;
-mod rtp;
-mod session;
 mod ui;
-mod video;
+
+use pippin_core::{Startup, errors, proto, rtp, session, video};
 
 use std::io::{BufRead, IsTerminal};
 use std::net::{Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use anyhow::{Context, Result, bail};
 use clap::Parser;
@@ -31,24 +25,6 @@ use clap::Parser;
 use proto::handshake::SessionMode;
 use rtp::assembler::HoldMode;
 use video::decoder::DecoderKind;
-
-/// One monotonic origin per connection attempt, including retries in the same window.
-#[derive(Clone, Copy)]
-pub(crate) struct Startup {
-    generation: u64,
-    start: Instant,
-}
-
-impl Startup {
-    fn begin() -> Self {
-        static NEXT: AtomicU64 = AtomicU64::new(1);
-        Self { generation: NEXT.fetch_add(1, Ordering::Relaxed), start: Instant::now() }
-    }
-
-    fn mark(self, stage: &'static str) {
-        tracing::debug!(attempt = self.generation, elapsed_ms = self.start.elapsed().as_millis() as u64, stage, "startup");
-    }
-}
 
 #[derive(Parser)]
 #[command(version, about = "Connect to a Mac's built-in Screen Sharing in high-performance mode")]
@@ -439,7 +415,8 @@ fn connect(
         // Debug only: switch operating-point levers mid-session by writing
         // lines such as `fps 30` or `hold off` to this FIFO.
         control_fifo: std::env::var_os("PIPPIN_CONTROL_FIFO").map(PathBuf::from),
-        audio: audio.clone(),
+        audio: audio.clone().map(|p| Arc::new(p) as Arc<dyn pippin_core::audio::AudioSink>),
+        clipboard: Some(Arc::new(crate::clipboard::run)),
     };
     let opts = ui::Options {
         title: format!("{host_name} — pippin"),

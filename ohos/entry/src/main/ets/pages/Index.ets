@@ -309,16 +309,50 @@ struct Index {
     pippin.onScroll(-delta / 15.0, nx, ny);
   }
 
+  private getModifier(event: KeyEvent, name: string): boolean {
+    try {
+      return event.getModifierKeyState ? event.getModifierKeyState([name]) : false;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  private handleTouch(event: TouchEvent): void {
+    if (this.status.state !== 'connected' || this.vpWidth <= 0 || this.vpHeight <= 0) {
+      return;
+    }
+    if (event.touches.length === 0) {
+      return;
+    }
+    const t = event.touches[0];
+    let action = 0;
+    let button = 0;
+    if (event.type === TouchType.Down) {
+      action = 1;
+      button = 1;
+      this.focusSurface();
+    } else if (event.type === TouchType.Up) {
+      action = 2;
+      button = 1;
+    } else if (event.type === TouchType.Cancel) {
+      action = 3;
+    }
+    const nx = Math.max(0, Math.min(1, t.x / this.vpWidth));
+    const ny = Math.max(0, Math.min(1, t.y / this.vpHeight));
+    pippin.onPointer(action, button, nx, ny);
+  }
+
   private handleKey(event: KeyEvent): void {
     if (this.status.state !== 'connected') {
       return;
     }
     const pressed = event.type === KeyType.Down;
-    const shift = event.getModifierKeyState ? event.getModifierKeyState(['Shift']) : false;
-    const ctrl = event.getModifierKeyState ? event.getModifierKeyState(['Ctrl']) : false;
-    const alt = event.getModifierKeyState ? event.getModifierKeyState(['Alt']) : false;
+    const shift = this.getModifier(event, 'Shift');
+    const ctrl = this.getModifier(event, 'Ctrl');
+    const alt = this.getModifier(event, 'Alt');
     const meta = event.metaKey === 1;
     const unicode = event.unicode ?? 0;
+    hilog.debug(DOMAIN, TAG, 'handleKey: code=%{public}d down=%{public}s unicode=%{public}d', event.keyCode, String(pressed), unicode);
     pippin.onKey(pressed, event.keyCode, shift, ctrl, alt, meta, unicode);
     event.stopPropagation();
   }
@@ -573,16 +607,21 @@ struct Index {
 
   build() {
     Stack({ alignContent: Alignment.Top }) {
-      XComponent({
-        id: 'pippin_surface',
-        type: XComponentType.SURFACE,
-        libraryname: 'pippin_ohos'
-      })
-        .id('pippin_surface')
+      Column() {
+        XComponent({
+          id: 'pippin_surface',
+          type: XComponentType.SURFACE,
+          libraryname: 'pippin_ohos'
+        })
+          .id('pippin_surface')
+          .width('100%')
+          .height('100%')
+          .focusable(true)
+          .defaultFocus(true)
+          .hitTestBehavior(HitTestMode.None)
+      }
         .width('100%')
         .height('100%')
-        .focusable(true)
-        .defaultFocus(true)
         .onAreaChange((_oldArea: Area, newArea: Area) => {
           this.vpWidth = Number(newArea.width);
           this.vpHeight = Number(newArea.height);
@@ -590,11 +629,11 @@ struct Index {
         .onMouse((event: MouseEvent) => {
           this.handleMouse(event);
         })
+        .onTouch((event: TouchEvent) => {
+          this.handleTouch(event);
+        })
         .onAxisEvent((event: AxisEvent) => {
           this.handleAxis(event);
-        })
-        .onKeyEvent((event: KeyEvent) => {
-          this.handleKey(event);
         })
         .onBlur(() => {
           pippin.onBlur();
@@ -633,5 +672,8 @@ struct Index {
     .width('100%')
     .height('100%')
     .backgroundColor('#0D1016')
+    .onKeyEvent((event: KeyEvent) => {
+      this.handleKey(event);
+    })
   }
 }

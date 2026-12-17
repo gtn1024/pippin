@@ -7,6 +7,7 @@
 
 pub mod audio;
 pub mod errors;
+pub mod fake_host;
 #[cfg(test)]
 mod interop_tests;
 pub mod keymap;

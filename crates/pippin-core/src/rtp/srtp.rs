@@ -205,19 +205,25 @@ impl SrtpSender {
     }
 
     pub fn protect(&mut self, pt: u8, payload: &[u8]) -> Vec<u8> {
+        let ts = self.ts;
+        self.ts = self.ts.wrapping_add(480);
+        self.protect_with(pt, false, ts, payload)
+    }
+
+    pub fn protect_with(&mut self, pt: u8, marker: bool, ts: u32, payload: &[u8]) -> Vec<u8> {
         let seq = self.index as u16;
         let roc = (self.index >> 16) as u32;
+        let pt_marker = (pt & 0x7f) | if marker { 0x80 } else { 0 };
         let mut out = Vec::with_capacity(RTP_HEADER + payload.len() + TAG_LEN);
-        out.extend_from_slice(&[0x80, pt & 0x7f]);
+        out.extend_from_slice(&[0x80, pt_marker]);
         out.extend_from_slice(&seq.to_be_bytes());
-        out.extend_from_slice(&self.ts.to_be_bytes());
+        out.extend_from_slice(&ts.to_be_bytes());
         out.extend_from_slice(&self.ssrc.to_be_bytes());
         out.extend_from_slice(payload);
         self.keys.apply(self.keys.rtp_iv(self.ssrc, self.index), &mut out[RTP_HEADER..]);
         let tag = self.keys.tag(&[&out, &roc.to_be_bytes()]);
         out.extend_from_slice(&tag);
         self.index += 1;
-        self.ts = self.ts.wrapping_add(480);
         out
     }
 }
@@ -296,6 +302,25 @@ mod tests {
             assert_eq!(rx.last_index(), 0xfffe + i);
         }
         assert_eq!(rx.extended_seq(0x1234_5678), Some(0x1_0001));
+    }
+
+    #[test]
+    fn protect_with_sets_marker_and_ts() {
+        let blob = [0x11u8; SRTP_BLOB_LEN];
+        let mut tx = SrtpSender::new(&blob, 0xabcd_0001);
+        let mut rx = SrtpReceiver::new(&blob);
+        let p0 = tx.protect_with(100, false, 90_000, b"first");
+        let p1 = tx.protect_with(100, true, 90_000, b"last");
+        let r0 = rx.unprotect(&p0).expect("decrypts first");
+        assert!(!r0.marker);
+        assert_eq!(r0.pt, 100);
+        assert_eq!(r0.ts, 90_000);
+        assert_eq!(r0.payload, b"first");
+        let r1 = rx.unprotect(&p1).expect("decrypts last");
+        assert!(r1.marker);
+        assert_eq!(r1.pt, 100);
+        assert_eq!(r1.ts, 90_000);
+        assert_eq!(r1.payload, b"last");
     }
 
     #[test]

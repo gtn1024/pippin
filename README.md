@@ -155,6 +155,38 @@ Switching to 4K can briefly backlog incoming video in the kernel (~670 KB) while
 sudo sysctl -w net.core.rmem_max=8388608
 ```
 
+## HarmonyOS PC (Preview / MVP)
+
+Experimental HarmonyOS support lives in `crates/pippin-ohos` (NAPI + `XComponent` + `wgpu` YUV444 shader) and `ohos/` (ArkTS Stage Model HAP), sharing `crates/pippin-core` with the Linux viewer.
+
+Because HarmonyOS `OH_HEVCProfile` does not cover HEVC 4:4:4 and `OH_AACProfile` does not cover AAC-ELD, `scripts/build-ffmpeg-ohos.sh` cross-compiles a static FFmpeg 7.1.1 ARM64 NEON `libavcodec`/`libavutil` for software decoding.
+
+**Verification status:** Verified on an `arm64` HarmonyOS emulator (`Mali-G77 (Gl)` GLES `wgpu` backend) against offline 720p/1440p HEVC 4:4:4 streams and the local `fake_mac_host` test server (full network handshake, SRTP video streaming, and touch/pointer + keyboard forwarding). Not yet tested against a real macOS host or physical HarmonyOS PC hardware.
+
+### Building the HAP
+
+Prerequisites: Rust with the `aarch64-unknown-linux-ohos` target, DevEco Studio SDK/NDK (`OHOS_NDK_HOME`, `hvigorw`, `ohpm`), and `ffmpeg` (optional, for regenerating offline/demo HEVC 4:4:4 streams).
+
+```sh
+# Optional: generate offline HEVC 4:4:4 streams (demo_444_720p.hevc, demo_444_1440p.hevc)
+./scripts/gen-demo-hevc.sh
+
+# Cross-compile static FFmpeg + pippin-ohos and assemble the HAP
+./scripts/build-ohos.sh
+```
+
+### Testing Without a Mac
+
+Run the included Fake Mac Screen Sharing host against an Annex B HEVC 4:4:4 stream (`--reflect-udp` learns the client's translated NAT address from its UDP punch packets when running behind an emulator such as QEMU SLIRP at `10.0.2.2`):
+
+```sh
+cargo run -p pippin-core --example fake_mac_host -- \
+  --bind 0.0.0.0:15900 --reflect-udp \
+  --user alice --password secret \
+  --hevc ohos/entry/src/main/resources/rawfile/demo_444_720p.hevc \
+  --width 1280 --height 720 --fps 30
+```
+
 ## Limitations
 
 * **Clipboard:** Supports text and images, but not file transfers.
@@ -168,10 +200,11 @@ Run the test suite with:
 cargo test
 ```
 
-* **Wire Format Tests:** `src/interop_tests.rs` verifies the protocol byte-for-byte against reference test vectors.
-* **Decoder Tests:** Marked `--ignored` by default as they require sample HEVC streams in `PIPPIN_TEST_HEVC_DIR`. You can generate these using FFmpeg (`testsrc2` + `libx265`); see `src/video/decoder.rs` for expected filenames.
-* **Network Telemetry:** Pass `--stats-json FILE` to log per-second metrics (schema in `src/session/metrics.rs`).
-* **Live Control:** Set `PIPPIN_CONTROL_FIFO=/tmp/pippin.ctl` to adjust parameters on the fly (e.g., `echo 'render_scale 0.5' > /tmp/pippin.ctl`). Supported commands (`render_scale`, `after_loss`, `hold`, `recovery`, `ltr`, `fps`, `keyframe`, `restart`) are documented in `src/session/operating.rs`.
+* **Wire Format Tests:** `crates/pippin-core/src/interop_tests.rs` verifies the protocol byte-for-byte against reference test vectors.
+* **Fake Mac E2E Tests:** `crates/pippin-core/tests/fake_host_e2e.rs` drives `Session::start` end-to-end against `pippin_core::fake_host` over loopback (legacy RSA1/AES-ECB auth rejection, SRTP HEVC 4:4:4 decode, and keyboard/pointer/resize round-trips). The standalone `fake_mac_host` example can also be run manually (`cargo run -p pippin-core --example fake_mac_host`).
+* **Decoder Tests:** Marked `--ignored` by default as they require sample HEVC streams in `PIPPIN_TEST_HEVC_DIR`. You can generate these using FFmpeg (`testsrc2` + `libx265`); see `crates/pippin-core/src/video/decoder.rs` for expected filenames.
+* **Network Telemetry:** Pass `--stats-json FILE` to log per-second metrics (schema in `crates/pippin-core/src/session/metrics.rs`).
+* **Live Control:** Set `PIPPIN_CONTROL_FIFO=/tmp/pippin.ctl` to adjust parameters on the fly (e.g., `echo 'render_scale 0.5' > /tmp/pippin.ctl`). Supported commands (`render_scale`, `after_loss`, `hold`, `recovery`, `ltr`, `fps`, `keyframe`, `restart`) are documented in `crates/pippin-core/src/session/operating.rs`.
 * **AUR Packaging:** AUR package definitions live in `packaging/aur/`. After tagging a release, bump `pkgver` in `packaging/aur/pippin/PKGBUILD`, then run `updpkgsums` and `makepkg --printsrcinfo > .SRCINFO` before pushing to the AUR.
 
 ## Support
